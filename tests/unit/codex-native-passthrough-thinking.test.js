@@ -35,15 +35,15 @@ vi.mock("../../open-sse/handlers/chatCore/sseToJsonHandler.js", () => ({
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 
-async function runNativeCodexRequest(model, reasoning) {
+async function runNativeCodexRequest(model, reasoning, stream = false) {
   const body = {
     model,
     input: "hello",
-    stream: false,
+    stream,
     ...(reasoning ? { reasoning } : {}),
   };
 
-  await handleChatCore({
+  const result = await handleChatCore({
     body,
     modelInfo: { provider: "codex", model },
     credentials: { accessToken: "test-token", providerSpecificData: {} },
@@ -65,7 +65,7 @@ async function runNativeCodexRequest(model, reasoning) {
     },
   });
 
-  return executeMock.mock.calls.at(-1)[0].body;
+  return { body: executeMock.mock.calls.at(-1)[0].body, result };
 }
 
 describe("native Codex passthrough thinking suffixes", () => {
@@ -84,14 +84,14 @@ describe("native Codex passthrough thinking suffixes", () => {
   });
 
   it("forwards Ultra for Sol", async () => {
-    const body = await runNativeCodexRequest("gpt-5.6-sol(ultra)");
+    const { body } = await runNativeCodexRequest("gpt-5.6-sol(ultra)");
 
     expect(body.model).toBe("gpt-5.6-sol");
     expect(body.reasoning).toEqual({ effort: "ultra" });
   });
 
   it("converts unsupported Luna Ultra to Max without dropping reasoning metadata", async () => {
-    const body = await runNativeCodexRequest("gpt-5.6-luna(ultra)", {
+    const { body } = await runNativeCodexRequest("gpt-5.6-luna(ultra)", {
       effort: "low",
       summary: "detailed",
     });
@@ -101,11 +101,55 @@ describe("native Codex passthrough thinking suffixes", () => {
   });
 
   it("forwards Ultra through a Terra review alias", async () => {
-    const body = await runNativeCodexRequest("gpt-5.6-terra-review(ultra)", {
+    const { body } = await runNativeCodexRequest("gpt-5.6-terra-review(ultra)", {
       effort: "low",
     });
 
     expect(body.model).toBe("gpt-5.6-terra");
     expect(body.reasoning).toEqual({ effort: "ultra" });
+  });
+
+  it("preserves upstream subscription headers when forced SSE becomes JSON", async () => {
+    executeMock.mockResolvedValue({
+      response: new Response("", { headers: {
+        "x-codex-primary-used-percent": "12.5",
+        "x-codex-secondary-reset-at": "1800000000",
+        "set-cookie": "private",
+      } }),
+    });
+    const { result } = await runNativeCodexRequest("gpt-5.6-sol");
+    expect(result.response.headers.get("x-codex-primary-used-percent")).toBe("12.5");
+    expect(result.response.headers.get("x-codex-secondary-reset-at")).toBe("1800000000");
+    expect(result.response.headers.has("set-cookie")).toBe(false);
+  });
+
+  it("preserves subscription headers on streamed Responses replies", async () => {
+    executeMock.mockResolvedValue({
+      response: new Response("data: [DONE]\n\n", { headers: {
+        "content-type": "text/event-stream",
+        "x-codex-primary-used-percent": "72",
+        "x-codex-primary-reset-at": "1800000000",
+      } }),
+    });
+    const { result } = await runNativeCodexRequest("gpt-5.6-sol", null, true);
+    expect(result.response.headers.get("x-codex-primary-used-percent")).toBe("72");
+    expect(result.response.headers.get("x-codex-primary-reset-at")).toBe("1800000000");
+    await result.response.text();
+  });
+
+  it("preserves exhausted quota and retry timing on errors", async () => {
+    executeMock.mockResolvedValue({
+      response: new Response(JSON.stringify({ error: { message: "Usage limit reached" } }), {
+        status: 429,
+        headers: {
+          "content-type": "application/json", "x-codex-primary-used-percent": "100",
+          "x-codex-primary-reset-at": "1800000000", "retry-after": "60",
+        },
+      }),
+    });
+    const { result } = await runNativeCodexRequest("gpt-5.6-sol");
+    expect(result.response.status).toBe(429);
+    expect(result.response.headers.get("x-codex-primary-used-percent")).toBe("100");
+    expect(result.response.headers.get("retry-after")).toBe("60");
   });
 });

@@ -2,6 +2,60 @@
 
 Track real-time token consumption, monitor quota limits, estimate costs, and get alerts before running out. Never waste subscription quota or exceed budget limits.
 
+## T3 Code subscription limits through 9Router
+
+Token/context usage and subscription allowance are separate. Codex reads its
+subscription snapshots from `x-codex-primary-*`, `x-codex-secondary-*` and credit
+headers on Responses API replies. 9Router preserves upstream quota headers on
+streaming, JSON and error replies, including named quota families. Headers apply
+to the upstream account that handled that request; account rotation does not
+produce a combined pool. Missing upstream quota stays unknown.
+
+For T3 Code's HTTP usage provider, 9Router also exposes:
+
+```text
+GET /v1/usage/t3/{connectionId}?providerInstanceId=codex
+Authorization: Bearer <9Router API key>
+```
+
+This read-only endpoint requires an active, unrestricted 9Router API key, even
+on localhost. Model-restricted keys cannot read account-wide quota. It supports
+one active Codex OAuth connection per source and returns T3's
+`{version:1,accounts:[...]}` format. Credentials refresh through the same safe
+path as the quota dashboard, using the connection's proxy and workspace/account
+selector. Account tokens, emails and proxy details are excluded from JSON.
+Quota responses use `Cache-Control: no-store`.
+
+After deploying this version of 9Router:
+
+1. Find the Codex connection ID in the dashboard's provider connection URL, or
+   the `/api/usage/{connectionId}` request in the browser's network panel.
+2. In T3 Code, open **Settings → Providers → Usage providers → Add HTTP source**.
+3. Use a URL such as
+   `https://ninerouter.mynasbox.eu/v1/usage/t3/CONNECTION_ID?providerInstanceId=codex`.
+   Enter the 9Router API key in T3's bearer-token field, never in the URL.
+4. Bind the source to the current T3 provider instance. `codex` is the default;
+   use that instance's actual ID as `providerInstanceId` for a custom instance.
+5. Refresh usage. Add another source for each additional account you want to
+   inspect. A source reports its selected account, which may differ from the
+   account selected for a later inference request after router fallback.
+
+The source reports exact upstream used percentages and known reset times for
+session, weekly, code-review and Spark windows. Remaining percentage is
+`100 - usedPercent`. Missing or malformed windows are omitted, including unknown
+reset times; no token-count-derived quota estimates or pooled percentages are
+invented. Successful reads without known quota return an empty `windows` array.
+Upstream/refresh failures return HTTP 502 with a generic unavailable message;
+missing/inactive keys return 401, restricted keys 403, and unavailable or
+unsupported connections 404. OAuth reauthorization, when needed, happens in
+the 9Router dashboard.
+
+Header forwarding alone does not guarantee a T3 limits card: Codex's separate
+`account/rateLimits/read` RPC can still depend on its own ChatGPT login and
+provider configuration. The HTTP source must be added explicitly when native
+limits are absent. No Codex auth/config changes are required for that source.
+See [T3 Code usage documentation](https://t3.codes/docs/usage).
+
 ---
 
 ## Overview

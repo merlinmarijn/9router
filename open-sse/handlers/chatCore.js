@@ -516,7 +516,13 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   // this path — handleForcedSSEToJson returns null when the body is not SSE.
   if (!clientRequestedStreaming && (providerRequiresStreaming || providerResponseFormat === FORMATS.OPENAI_RESPONSES)) {
     const result = await handleForcedSSEToJson({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, customToolNames, toolNameMap, trackDone, appendLog });
-    if (result) { streamController.handleComplete(); return result; }
+    if (result) {
+      for (const [name, value] of Object.entries(upstreamResponseHeaders(providerResponse.headers))) {
+        result.response.headers.set(name, value);
+      }
+      streamController.handleComplete();
+      return result;
+    }
   }
 
   // True non-streaming response

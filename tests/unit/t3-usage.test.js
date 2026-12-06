@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toT3CodexUsage } from "@/lib/t3Usage.js";
+
+const mocks = vi.hoisted(() => ({
+  getApiKeyByKey: vi.fn(), getProviderConnectionById: vi.fn(), getConnectionUsage: vi.fn(),
+}));
+vi.mock("@/lib/localDb", () => ({ getProviderConnectionById: mocks.getProviderConnectionById }));
+vi.mock("@/lib/db/repos/apiKeysRepo.js", () => ({ getApiKeyByKey: mocks.getApiKeyByKey }));
+vi.mock("@/app/api/usage/[connectionId]/route.js", () => ({ GET: mocks.getConnectionUsage }));
+const { GET } = await import("@/app/api/v1/usage/t3/[connectionId]/route.js");
+
+const quota = { used: 35.25, total: 100, resetAt: "2027-01-01T00:00:00Z" };
+const usage = { quotas: { session: quota, weekly: { ...quota, used: 0 } } };
+function read(headers = { authorization: "Bearer fixture-key" }, query = "") {
+  return GET(new Request(`http://localhost/v1/usage/t3/conn-1${query}`, { headers }), {
+    params: Promise.resolve({ connectionId: "conn-1" }),
+  });
+}
+
+describe("T3 subscription quota adapter", () => {
+  it("exports version 1, stable account identity and exact used percentages", () => {
+    expect(toT3CodexUsage("conn-1", usage)).toEqual({
+      version: 1,
+      accounts: [{ id: "9router:codex:conn-1", label: "9Router Codex", providerInstanceId: "codex", windows: [
+        { id: "session", kind: "session", label: "Codex session", usedPercent: 35.25, resetsAt: "2027-01-01T00:00:00.000Z" },
+        { id: "weekly", kind: "weekly", label: "Codex weekly", usedPercent: 0, resetsAt: "2027-01-01T00:00:00.000Z" },
+      ] }],
+    });
+  });
+
+  it("preserves missing reset and missing quota as unknown, includes separate Spark/review windows", () => {
+    const result = toT3CodexUsage("conn-1", { quotas: {
+      session: { ...quota, used: null }, weekly: { ...quota, used: NaN },
+      spark_session: { ...quota, resetAt: "invalid" }, review_weekly: quota,
+      spark_weekly: { ...quota, unlimited: true },
+    } }, "work-codex");
+    expect(result.accounts[0].providerInstanceId).toBe("work-codex");
+    expect(result.accounts[0].windows.map((w) => w.id)).toEqual(["review_weekly", "spark_session"]);
+    expect(result.accounts[0].windows[1]).not.toHaveProperty("resetsAt");
+    expect(toT3CodexUsage("conn-1", {}).accounts[0].windows).toEqual([]);
+    expect(toT3CodexUsage("conn-1", { ...usage, message: "unavailable" }).accounts[0].windows).toEqual([]);
+  });
+});
+
+describe("T3 HTTP quota route", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getApiKeyByKey.mockResolvedValue({ isActive: true, access: { restricted: false } });
+    mocks.getProviderConnectionById.mockResolvedValue({ provider: "codex", authType: "oauth", isActive: true });
+    mocks.getConnectionUsage.mockImplementation(async () => Response.json(usage));
+  });
+
+  it("requires key even on localhost, before reading connection", async () => {
+    expect((await read({})).status).toBe(401);
+    mocks.getApiKeyByKey.mockResolvedValue(null);
+    expect((await read()).status).toBe(401);
+    mocks.getApiKeyByKey.mockResolvedValue({ isActive: false });
+    expect((await read()).status).toBe(401);
+    expect(mocks.getProviderConnectionById).not.toHaveBeenCalled();
+  });
+
+  it("denies model-restricted keys before quota access", async () => {
+    mocks.getApiKeyByKey.mockResolvedValue({ isActive: true, access: { restricted: true } });
+    expect((await read()).status).toBe(403);
+    expect(mocks.getProviderConnectionById).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { provider: "claude", authType: "oauth" }, { provider: "codex", authType: "apikey" },
+    { provider: "codex", authType: "oauth", isActive: false }])("rejects unavailable connection %j", async (connection) => {
+    mocks.getProviderConnectionById.mockResolvedValue(connection);
+    expect((await read()).status).toBe(404);
+    expect(mocks.getConnectionUsage).not.toHaveBeenCalled();
+  });
+
+  it("supports bearer and x-api-key, sets no-store, binds requested provider instance", async () => {
+    const response = await read({ "x-api-key": "router-key", authorization: "Bearer upstream-token" }, "?providerInstanceId=work-codex");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(mocks.getApiKeyByKey).toHaveBeenCalledWith("router-key");
+    expect(await response.json()).toEqual(toT3CodexUsage("conn-1", usage, "work-codex"));
+    expect(mocks.getConnectionUsage).toHaveBeenCalledOnce();
+  });
+
+  it("rejects empty provider instance", async () => {
+    expect((await read(undefined, "?providerInstanceId=")).status).toBe(400);
+    expect(mocks.getConnectionUsage).not.toHaveBeenCalled();
+  });
+
+  it("returns empty windows when upstream has no known limits", async () => {
+    mocks.getConnectionUsage.mockResolvedValue(Response.json({ quotas: {} }));
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect((await response.json()).accounts[0].windows).toEqual([]);
+  });
+
+  it.each([200, 401, 500])("does not leak upstream failures or invent quota (HTTP %s)", async (status) => {
+    mocks.getConnectionUsage.mockResolvedValue(Response.json({ message: "private upstream details" }, { status }));
+    const response = await read();
+    expect(response.status).toBe(502);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).not.toContain("private");
+  });
+
+  it("sanitizes thrown errors", async () => {
+    mocks.getConnectionUsage.mockRejectedValue(new Error("private upstream details"));
+    const response = await read();
+    expect(response.status).toBe(502);
+    expect(await response.text()).not.toContain("private");
+  });
+});
