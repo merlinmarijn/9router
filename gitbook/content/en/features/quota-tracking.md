@@ -50,6 +50,23 @@ For Claude, use:
 https://ninerouter.mynasbox.eu/v1/usage/t3/CONNECTION_ID?providerInstanceId=claudeAgent
 ```
 
+### Custom account names in T3 thread details
+
+Add `&label=KPN` or `&label=Gmail` to each HTTP source URL to distinguish accounts:
+
+```text
+https://ninerouter.mynasbox.eu/v1/usage/t3/CONNECTION_ID?providerInstanceId=claudeAgent&label=KPN
+```
+
+This sets the account name to **KPN** and visible rows to **KPN · Session**,
+**KPN · Weekly**, and any model-specific windows. It works for both Claude and
+Codex. Each source can have a different label; the account ID and quota values
+stay unchanged. Without a label, existing names remain unchanged.
+
+Use a short name (maximum 60 characters; no control characters). Encode spaces
+as `%20` and a literal ampersand as `%26`, e.g. `&label=Work%20Account`.
+After updating a source URL in T3, refresh Usage to load the new row labels.
+
 The same active, unrestricted 9Router API key is required in T3's bearer-token
 field for both providers. An unauthenticated request returns HTTP 401.
 

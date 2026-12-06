@@ -27,10 +27,15 @@ export async function GET(request, { params }) {
     if (!connection || connection.isActive === false || !["codex", "claude"].includes(connection.provider) || connection.authType !== "oauth") {
       return json({ error: "Active Codex or Claude OAuth connection not found" }, 404);
     }
-    const providerInstanceId = (new URL(request.url).searchParams.get("providerInstanceId") ??
+    const query = new URL(request.url).searchParams;
+    const providerInstanceId = (query.get("providerInstanceId") ??
       (connection.provider === "claude" ? "claudeAgent" : "codex")).trim();
     if (!providerInstanceId || providerInstanceId.length > 200) {
       return json({ error: "Invalid providerInstanceId" }, 400);
+    }
+    const accountLabel = (query.get("label") ?? "").trim();
+    if (accountLabel.length > 60 || /\p{Cc}/u.test(accountLabel)) {
+      return json({ error: "Label must be at most 60 characters without control characters" }, 400);
     }
 
     // Reuse dashboard quota path, including proxy selection, safe credential
@@ -41,7 +46,7 @@ export async function GET(request, { params }) {
       return json({ error: "Subscription quota temporarily unavailable" }, 502);
     }
     const convert = connection.provider === "claude" ? toT3ClaudeUsage : toT3CodexUsage;
-    return json(convert(connectionId, usage, providerInstanceId));
+    return json(convert(connectionId, usage, providerInstanceId, accountLabel));
   } catch {
     // Upstream errors can include credentials/proxy URLs. Keep them private.
     return json({ error: "Subscription quota temporarily unavailable" }, 502);

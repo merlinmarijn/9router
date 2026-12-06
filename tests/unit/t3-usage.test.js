@@ -129,6 +129,33 @@ describe("T3 HTTP quota route", () => {
     expect(mocks.getConnectionUsage).not.toHaveBeenCalled();
   });
 
+  it.each(["claude", "codex"])("shows custom account and row labels for %s without changing identity", async (provider) => {
+    mocks.getProviderConnectionById.mockResolvedValue({ provider, authType: "oauth", isActive: true });
+    mocks.getConnectionUsage.mockImplementation(async () => Response.json({ quotas: provider === "claude" ? {
+      "session (5h)": quota, "weekly (7d)": quota, "weekly sonnet (7d)": quota,
+    } : { session: quota, weekly: quota, review_weekly: quota } }));
+    const response = await read(undefined, "?label=%20KPN%20%26%20Work%20");
+    expect(response.status).toBe(200);
+    const account = (await response.json()).accounts[0];
+    expect(account.id).toBe(`9router:${provider}:conn-1`);
+    expect(account.label).toBe("KPN & Work");
+    expect(account.windows.map((w) => w.label)).toEqual([
+      "KPN & Work · Session", "KPN & Work · Weekly",
+      provider === "claude" ? "KPN & Work · Weekly sonnet" : "KPN & Work · Code review weekly",
+    ]);
+    expect(account.windows.every((w) => w.usedPercent === quota.used)).toBe(true);
+  });
+
+  it.each(["?label=", "?label=%20%20"])("keeps existing labels for empty custom name (%s)", async (query) => {
+    const response = await read(undefined, query);
+    expect(await response.json()).toEqual(toT3CodexUsage("conn-1", usage));
+  });
+
+  it.each([`?label=${"x".repeat(61)}`, "?label=KPN%0AWork", "?label=KPN%00Work"])("rejects invalid label before fetching quota (%s)", async (query) => {
+    expect((await read(undefined, query)).status).toBe(400);
+    expect(mocks.getConnectionUsage).not.toHaveBeenCalled();
+  });
+
   it("returns empty windows when upstream has no known limits", async () => {
     mocks.getConnectionUsage.mockResolvedValue(Response.json({ quotas: {} }));
     const response = await read();
