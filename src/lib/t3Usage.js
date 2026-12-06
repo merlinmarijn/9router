@@ -8,9 +8,25 @@ const CODEX_WINDOWS = {
 };
 
 export function toT3CodexUsage(connectionId, usage, providerInstanceId = "codex") {
+  return toT3Usage(connectionId, usage, providerInstanceId, "codex", "Codex", CODEX_WINDOWS);
+}
+
+export function toT3ClaudeUsage(connectionId, usage, providerInstanceId = "claudeAgent") {
+  const windows = {
+    "session (5h)": { id: "session", kind: "session", label: "Claude session" },
+    "weekly (7d)": { id: "weekly", kind: "weekly", label: "Claude weekly" },
+  };
+  for (const name of Object.keys(usage?.quotas || {})) {
+    const match = /^weekly (.+) \(7d\)$/.exec(name);
+    if (match) windows[name] = { id: `weekly:${match[1]}`, kind: "weekly", label: `Claude weekly ${match[1]}` };
+  }
+  return toT3Usage(connectionId, usage, providerInstanceId, "claude", "Claude", windows);
+}
+
+function toT3Usage(connectionId, usage, providerInstanceId, provider, label, definitions) {
   const windows = [];
   if (!usage?.message && !usage?.error) {
-    for (const [id, info] of Object.entries(CODEX_WINDOWS)) {
+    for (const [id, info] of Object.entries(definitions)) {
       const quota = usage?.quotas?.[id];
       if (!quota || quota.unlimited || quota.total !== 100 ||
           typeof quota.used !== "number" || !Number.isFinite(quota.used) ||
@@ -25,8 +41,8 @@ export function toT3CodexUsage(connectionId, usage, providerInstanceId = "codex"
   return {
     version: 1,
     accounts: [{
-      id: `9router:codex:${connectionId}`,
-      label: "9Router Codex",
+      id: `9router:${provider}:${connectionId}`,
+      label: `9Router ${label}`,
       providerInstanceId,
       windows,
     }],

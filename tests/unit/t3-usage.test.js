@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { toT3CodexUsage } from "@/lib/t3Usage.js";
+import { toT3CodexUsage, toT3ClaudeUsage } from "@/lib/t3Usage.js";
 
 const mocks = vi.hoisted(() => ({
   getApiKeyByKey: vi.fn(), getProviderConnectionById: vi.fn(), getConnectionUsage: vi.fn(),
@@ -18,6 +18,38 @@ function read(headers = { authorization: "Bearer fixture-key" }, query = "") {
 }
 
 describe("T3 subscription quota adapter", () => {
+  it("maps Claude session, weekly and model-specific windows without mixing accounts", () => {
+    expect(toT3ClaudeUsage("claude-1", { quotas: {
+      "session (5h)": quota,
+      "weekly (7d)": { ...quota, used: 100 },
+      "weekly sonnet (7d)": { ...quota, used: 0 },
+      "weekly fable (7d)": { ...quota, resetAt: null },
+      "extra usage": quota,
+    } })).toEqual({ version: 1, accounts: [{
+      id: "9router:claude:claude-1", label: "9Router Claude", providerInstanceId: "claudeAgent", windows: [
+        { id: "session", kind: "session", label: "Claude session", usedPercent: 35.25, resetsAt: "2027-01-01T00:00:00.000Z" },
+        { id: "weekly", kind: "weekly", label: "Claude weekly", usedPercent: 100, resetsAt: "2027-01-01T00:00:00.000Z" },
+        { id: "weekly:sonnet", kind: "weekly", label: "Claude weekly sonnet", usedPercent: 0, resetsAt: "2027-01-01T00:00:00.000Z" },
+        { id: "weekly:fable", kind: "weekly", label: "Claude weekly fable", usedPercent: 35.25 },
+      ],
+    }] });
+  });
+
+  it("omits unknown or malformed Claude quota and stale error payloads", () => {
+    const result = toT3ClaudeUsage("claude-1", { quotas: {
+      "session (5h)": { ...quota, used: -1 },
+      "weekly (7d)": { ...quota, used: 101 },
+      "weekly opus (7d)": { ...quota, total: 1000 },
+      "weekly sonnet (7d)": { ...quota, used: "35" },
+      "weekly fable (7d)": { ...quota, used: NaN },
+      "weekly other (7d)": { ...quota, unlimited: true },
+    } }, "work-claude");
+    expect(result.accounts[0].providerInstanceId).toBe("work-claude");
+    expect(result.accounts[0].windows).toEqual([]);
+    expect(toT3ClaudeUsage("claude-1", {}).accounts[0].windows).toEqual([]);
+    expect(toT3ClaudeUsage("claude-1", { quotas: { "session (5h)": quota }, error: "stale" }).accounts[0].windows).toEqual([]);
+  });
+
   it("exports version 1, stable account identity and exact used percentages", () => {
     expect(toT3CodexUsage("conn-1", usage)).toEqual({
       version: 1,
@@ -65,7 +97,8 @@ describe("T3 HTTP quota route", () => {
     expect(mocks.getProviderConnectionById).not.toHaveBeenCalled();
   });
 
-  it.each([null, { provider: "claude", authType: "oauth" }, { provider: "codex", authType: "apikey" },
+  it.each([null, { provider: "other", authType: "oauth" }, { provider: "claude", authType: "apikey" },
+    { provider: "claude", authType: "oauth", isActive: false }, { provider: "codex", authType: "apikey" },
     { provider: "codex", authType: "oauth", isActive: false }])("rejects unavailable connection %j", async (connection) => {
     mocks.getProviderConnectionById.mockResolvedValue(connection);
     expect((await read()).status).toBe(404);
@@ -79,6 +112,16 @@ describe("T3 HTTP quota route", () => {
     expect(mocks.getApiKeyByKey).toHaveBeenCalledWith("router-key");
     expect(await response.json()).toEqual(toT3CodexUsage("conn-1", usage, "work-codex"));
     expect(mocks.getConnectionUsage).toHaveBeenCalledOnce();
+  });
+
+  it.each(["", "?providerInstanceId=work-claude"])("supports Claude OAuth with default or explicit binding (%s)", async (query) => {
+    const claudeUsage = { quotas: { "session (5h)": quota, "weekly opus (7d)": quota } };
+    mocks.getProviderConnectionById.mockResolvedValue({ provider: "claude", authType: "oauth", isActive: true });
+    mocks.getConnectionUsage.mockResolvedValue(Response.json(claudeUsage));
+    const response = await read(undefined, query);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(toT3ClaudeUsage("conn-1", claudeUsage, query ? "work-claude" : "claudeAgent"));
   });
 
   it("rejects empty provider instance", async () => {

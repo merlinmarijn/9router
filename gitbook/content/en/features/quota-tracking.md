@@ -20,7 +20,7 @@ Authorization: Bearer <9Router API key>
 
 This read-only endpoint requires an active, unrestricted 9Router API key, even
 on localhost. Model-restricted keys cannot read account-wide quota. It supports
-one active Codex OAuth connection per source and returns T3's
+one active Codex or Claude OAuth connection per source and returns T3's
 `{version:1,accounts:[...]}` format. Credentials refresh through the same safe
 path as the quota dashboard, using the connection's proxy and workspace/account
 selector. Account tokens, emails and proxy details are excluded from JSON.
@@ -28,20 +28,34 @@ Quota responses use `Cache-Control: no-store`.
 
 After deploying this version of 9Router:
 
-1. Find the Codex connection ID in the dashboard's provider connection URL, or
-   the `/api/usage/{connectionId}` request in the browser's network panel.
+1. Open browser developer tools (F12), select Network, then open 9Router's
+   **Quota** page. Find the `/api/usage/{connectionId}` request for the desired
+   Codex or Claude account; copy the ID after `/api/usage/`.
 2. In T3 Code, open **Settings → Providers → Usage providers → Add HTTP source**.
 3. Use a URL such as
    `https://ninerouter.mynasbox.eu/v1/usage/t3/CONNECTION_ID?providerInstanceId=codex`.
    Enter the 9Router API key in T3's bearer-token field, never in the URL.
 4. Bind the source to the current T3 provider instance. `codex` is the default;
-   use that instance's actual ID as `providerInstanceId` for a custom instance.
+   use `claudeAgent` for the default Claude instance, or that instance's actual
+   ID for a custom instance. When omitted, the endpoint defaults to `codex` for
+   Codex accounts and `claudeAgent` for Claude accounts. The query parameter
+   binds the T3 card; the connection ID determines which account is read.
 5. Refresh usage. Add another source for each additional account you want to
    inspect. A source reports its selected account, which may differ from the
    account selected for a later inference request after router fallback.
 
+For Claude, use:
+
+```text
+https://ninerouter.mynasbox.eu/v1/usage/t3/CONNECTION_ID?providerInstanceId=claudeAgent
+```
+
+The same active, unrestricted 9Router API key is required in T3's bearer-token
+field for both providers. An unauthenticated request returns HTTP 401.
+
 The source reports exact upstream used percentages and known reset times for
-session, weekly, code-review and Spark windows. Remaining percentage is
+Codex session, weekly, code-review and Spark windows, and Claude five-hour,
+weekly and model-specific weekly windows (such as Sonnet, Opus or Fable). Remaining percentage is
 `100 - usedPercent`. Missing or malformed windows are omitted, including unknown
 reset times; no token-count-derived quota estimates or pooled percentages are
 invented. Successful reads without known quota return an empty `windows` array.
