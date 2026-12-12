@@ -5,7 +5,7 @@ import PropTypes from "prop-types";
 import Link from "next/link";
 import ProviderIcon from "@/shared/components/ProviderIcon";
 import { translate } from "@/i18n/runtime";
-import { getPageInfo, HeaderSearch } from "./Header";
+import { getPageInfo, HeaderFilter, HeaderSearch } from "./Header";
 
 // codex-lb style page title block: large title + muted description, actions on the right
 export default function PageHeading({ pathname }) {
@@ -48,7 +48,10 @@ export default function PageHeading({ pathname }) {
           <p className="mt-1 truncate text-[13px] text-text-muted">{translate(description)}</p>
         )}
       </div>
-      <HeaderSearch />
+      <div className="flex shrink-0 items-center gap-2">
+        <HeaderFilter />
+        <HeaderSearch />
+      </div>
     </div>
   );
 }

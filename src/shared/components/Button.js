@@ -22,6 +22,7 @@ export default function Button({
   children,
   variant = "primary",
   size = "md",
+  type = "button",
   icon,
   iconRight,
   disabled = false,
@@ -32,6 +33,7 @@ export default function Button({
 }) {
   return (
     <button
+      type={type}
       className={cn(
         "inline-flex items-center justify-center gap-1.5 font-medium transition-colors duration-150 ease-out cursor-pointer",
         "active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100",
@@ -44,13 +46,13 @@ export default function Button({
       {...props}
     >
       {loading ? (
-        <span className={cn("material-symbols-outlined animate-spin", size === "xs" ? "text-[14px]" : "text-[16px]")}>progress_activity</span>
+        <span aria-hidden="true" className={cn("material-symbols-outlined animate-spin", size === "xs" ? "text-[14px]" : "text-[16px]")}>progress_activity</span>
       ) : icon ? (
-        <span className={cn("material-symbols-outlined", size === "xs" ? "text-[14px]" : "text-[16px]")}>{icon}</span>
+        <span aria-hidden="true" className={cn("material-symbols-outlined", size === "xs" ? "text-[14px]" : "text-[16px]")}>{icon}</span>
       ) : null}
       {children}
       {iconRight && !loading && (
-        <span className={cn("material-symbols-outlined", size === "xs" ? "text-[14px]" : "text-[16px]")}>{iconRight}</span>
+        <span aria-hidden="true" className={cn("material-symbols-outlined", size === "xs" ? "text-[14px]" : "text-[16px]")}>{iconRight}</span>
       )}
     </button>
   );

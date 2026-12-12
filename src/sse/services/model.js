@@ -89,7 +89,7 @@ export async function getModelInfo(modelStr) {
   const detected = await findConnectedProviderForModel(parsed.model);
   if (detected) return { provider: detected, model: parsed.model };
 
-  return getModelInfoCore(modelStr, aliases);
+  return fallbackToClaudeOAuth(await getModelInfoCore(modelStr, aliases));
 }
 
 /**
@@ -129,4 +129,17 @@ export async function getComboModels(modelStr) {
     return combo.models;
   }
   return null;
+}
+
+// A bare `claude-*` id infers provider "anthropic" (API key). When no anthropic
+// connection is active but a Claude OAuth connection is, use "claude" instead of
+// failing with "No active credentials for provider: anthropic" (same idea as the
+// Codex-only gpt-* rules in open-sse/services/model.js).
+async function fallbackToClaudeOAuth(info) {
+  if (info?.provider !== "anthropic") return info;
+  const hasActive = async (provider) =>
+    (await getProviderConnections({ provider, isActive: true })).length > 0;
+  if (await hasActive("anthropic")) return info;
+  if (!(await hasActive("claude"))) return info;
+  return { ...info, provider: "claude" };
 }

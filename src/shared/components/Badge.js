@@ -4,6 +4,7 @@ import { cn } from "@/shared/utils/cn";
 
 const variants = {
   default: "bg-surface-2 text-text-muted border-border",
+  neutral: "bg-surface-2 text-text-muted border-border",
   primary: "bg-surface-2 text-text-main border-border",
   success: "bg-green-500/10 text-green-600 dark:text-green-400 border-green-500/25",
   warning: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/25",

@@ -11,7 +11,7 @@ import StatusFooter from "../StatusFooter";
 function getToastStyle(type) {
   if (type === "success") {
     return {
-      wrapper: "border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400",
+      wrapper: "border-green-500/30 bg-green-500/10 text-green-700 dark:text-green-400",
       icon: "check_circle",
     };
   }
@@ -23,7 +23,7 @@ function getToastStyle(type) {
   }
   if (type === "warning") {
     return {
-      wrapper: "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400",
+      wrapper: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
       icon: "warning",
     };
   }
@@ -59,6 +59,15 @@ export default function DashboardLayout({ children }) {
 
   const isChat = pathname === "/dashboard/basic-chat";
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const handleEscape = (event) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [sidebarOpen]);
+
   return (
     <div className="flex h-screen w-full flex-col overflow-hidden bg-bg">
       <div className="fixed top-4 right-4 z-[80] flex w-[min(92vw,380px)] flex-col gap-2">
@@ -67,7 +76,7 @@ export default function DashboardLayout({ children }) {
           return (
             <div
               key={n.id}
-              className={`rounded-lg border px-3 py-2 shadow-lg backdrop-blur-sm ${style.wrapper}`}
+              className={`lg-toast lg-materialize rounded-[18px] border px-3.5 py-2.5 ${style.wrapper}`}
             >
               <div className="flex items-start gap-2">
                 <span className="material-symbols-outlined text-[18px] leading-5">{style.icon}</span>
@@ -93,15 +102,16 @@ export default function DashboardLayout({ children }) {
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/20 lg:hidden"
+          aria-hidden="true"
+          className="fixed inset-0 z-40 lg-scrim lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar - Mobile */}
       <div
-        className={`fixed inset-y-0 left-0 z-50 transform lg:hidden transition-transform duration-300 ease-in-out ${
-          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        className={`lg-mobile-sidebar fixed inset-y-0 left-0 z-50 p-3 transform lg:hidden transition-transform duration-500 [transition-timing-function:var(--lg-ease-spring)] ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-[110%]"
         }`}
       >
         <Sidebar onClose={() => setSidebarOpen(false)} />

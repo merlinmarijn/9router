@@ -182,7 +182,7 @@ export default function McpMarketplaceModal({ isOpen, onClose, onAdd, addedNames
                           ? "bg-green-500/10 text-green-600 cursor-default"
                           : expanded
                           ? "bg-surface border border-border text-text-muted hover:bg-black/5"
-                          : "bg-primary/10 border border-primary/40 text-primary hover:bg-primary/20"
+                          : "bg-brand-500/10 border border-brand-500/40 text-primary hover:bg-brand-500/20"
                       }`}
                     >
                       {added ? "Added" : expanded ? "Cancel" : "+ Add"}

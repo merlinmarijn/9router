@@ -7,6 +7,7 @@ export default function Toggle({
   onChange,
   label,
   description,
+  title,
   disabled = false,
   size = "md",
   className,
@@ -33,6 +34,8 @@ export default function Toggle({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label || title || description || "Toggle"}
+        title={title}
         disabled={disabled}
         onClick={handleClick}
         className={cn(
@@ -46,8 +49,8 @@ export default function Toggle({
       >
         <span
           className={cn(
-            "pointer-events-none inline-block rounded-full bg-white shadow-sm",
-            "transform transition duration-200 ease-in-out",
+            "pointer-events-none inline-block rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.20)]",
+            "transform transition duration-300 [transition-timing-function:var(--lg-ease-spring)]",
             checked ? sizes[size].translate : "translate-x-0.5",
             sizes[size].thumb,
             "mt-0.5"
