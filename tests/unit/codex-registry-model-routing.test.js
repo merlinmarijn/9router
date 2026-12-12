@@ -73,6 +73,13 @@ describe("Codex registry — still-live models kept (#4202 regression guard)", (
     expect(codexSrc).toContain('"gpt-5.6-terra"');
   });
 
+  it("gpt-6.3-astra present (needs Codex client >= 0.177.1)", () => {
+    expect(codexSrc).toContain('"gpt-6.3-astra"');
+    expect(codexSrc).toContain('"gpt-6.3-astra[1m]"');
+    const [maj, min, patch] = codexSrc.match(/CODEX_CLI_VERSION = "(\d+)\.(\d+)\.(\d+)"/).slice(1).map(Number);
+    expect(maj * 1e6 + min * 1e3 + patch).toBeGreaterThanOrEqual(177001);
+  });
+
   it("gpt-6-astra still present", () => {
     expect(codexSrc).toContain('"gpt-6-astra"');
   });
@@ -111,6 +118,10 @@ describe("inferProviderFromModelName — Codex gpt-* models route to codex (#440
 
   it("gpt-5.5 → codex", () => {
     expect(inferProvider("gpt-5.5")).toBe("codex");
+  });
+
+  it("gpt-6.3-astra → codex", () => {
+    expect(inferProvider("gpt-6.3-astra")).toBe("codex");
   });
 
   it("gpt-6-astra → codex", () => {

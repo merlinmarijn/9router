@@ -259,6 +259,8 @@ describe("CodexExecutor tool normalization", () => {
     };
     executor.transformRequest("gpt-6.1-sol", body, true, { connectionId: "lite", providerSpecificData: {} });
     expect(body.input[0].tools).toEqual(prefix.tools);
+  });
+
   it("strips uniqueItems recursively across properties, items, combinators, $defs, and namespaces while preserving literal property names and data", () => {
     const sourceParameters = {
       type: "object",
